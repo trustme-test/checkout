@@ -1,5 +1,6 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent, { type UserEvent } from "@testing-library/user-event";
+import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { basketStore } from "@/lib/basket/basket-store";
 import { futureExpiry, TEST_CARDS } from "@/test/fixtures";
@@ -207,6 +208,35 @@ describe("CheckoutView", () => {
 
     expect(await screen.findByTestId("order-total")).toBeInTheDocument();
     expect(quoteCalls).toBe(2);
+  });
+
+  it("shows a loading message during server rendering, before the basket is readable", () => {
+    basketStore.add("ceramic-dripper");
+    const html = renderToStaticMarkup(<CheckoutView />);
+
+    expect(html).toContain("Loading your basket…");
+  });
+
+  it("ignores a quote failure from a request that was cancelled when the page unmounted", async () => {
+    basketStore.add("ceramic-dripper");
+    let failQuote: (error: unknown) => void = () => {};
+    let quoteStarted: () => void = () => {};
+    const started = new Promise<void>((resolve) => (quoteStarted = resolve));
+    stubFetch(async (url) => {
+      if (url !== "/api/quote") return undefined;
+      return new Promise<Response>((_resolve, reject) => {
+        failQuote = reject;
+        quoteStarted();
+      });
+    });
+    const { unmount } = render(<CheckoutView />);
+    await started;
+
+    unmount();
+    failQuote(new TypeError("Failed to fetch"));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 });
 

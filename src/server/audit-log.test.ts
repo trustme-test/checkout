@@ -117,6 +117,31 @@ describe("withAuditLog", () => {
     ]);
   });
 
+  it("logs an error response without a code when its body is not JSON", async () => {
+    vi.stubEnv("DD_API_KEY", "test-api-key");
+    const broken = withAuditLog(async () => new Response("Bad gateway", { status: 502 }));
+
+    const response = await broken(jsonRequest("/api/orders", {}));
+    await runAfterCallbacks();
+
+    expect(await response.text()).toBe("Bad gateway");
+    expect(sentLogs()).toEqual([
+      expect.objectContaining({ status: "error", message: "POST /api/orders 502" }),
+    ]);
+    expect(sentLogs()[0]).not.toHaveProperty("error");
+  });
+
+  it("logs an error response without a code when its JSON body is not an object", async () => {
+    vi.stubEnv("DD_API_KEY", "test-api-key");
+    const scalar = withAuditLog(async () => Response.json(null, { status: 500 }));
+
+    await scalar(jsonRequest("/api/orders", {}));
+    await runAfterCallbacks();
+
+    expect(sentLogs()[0]).toMatchObject({ status: "error", message: "POST /api/orders 500" });
+    expect(sentLogs()[0]).not.toHaveProperty("error");
+  });
+
   it("logs an error response without a code when its body is not an error envelope", async () => {
     vi.stubEnv("DD_API_KEY", "test-api-key");
     const gateway = withAuditLog(

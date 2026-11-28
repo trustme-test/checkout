@@ -1,5 +1,6 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it } from "vitest";
 import { basketStore } from "@/lib/basket/basket-store";
 import { MAX_QUANTITY_PER_ITEM } from "@/lib/schemas";
@@ -52,6 +53,14 @@ describe("BasketSummary", () => {
       "href",
       "/checkout",
     );
+  });
+
+  it("shows a loading message during server rendering, before the basket is readable", () => {
+    basketStore.add(mug.id, 1);
+    const html = renderToStaticMarkup(<BasketSummary products={products} />);
+
+    expect(html).toContain("Loading basket…");
+    expect(html).not.toContain(mug.name);
   });
 
   it("ignores basket items whose product is not in the catalog", () => {

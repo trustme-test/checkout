@@ -132,6 +132,19 @@ describe("withAuditLog", () => {
     ]);
   });
 
+  it("logs an error response without a code when its body is JSON null", async () => {
+    vi.stubEnv("DD_API_KEY", "test-api-key");
+    const gateway = withAuditLog(async () => new Response("null", { status: 500 }));
+
+    const response = await gateway(jsonRequest("/api/orders", {}));
+    await runAfterCallbacks();
+
+    expect(response.status).toBe(500);
+    expect(sentLogs()).toEqual([
+      expect.objectContaining({ status: "error", message: "POST /api/orders 500" }),
+    ]);
+  });
+
   it("logs a 500 and rethrows when the handler throws", async () => {
     vi.stubEnv("DD_API_KEY", "test-api-key");
     const failing = withAuditLog(async () => {

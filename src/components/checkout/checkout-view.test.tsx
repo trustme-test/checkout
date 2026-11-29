@@ -1,5 +1,6 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent, { type UserEvent } from "@testing-library/user-event";
+import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { basketStore } from "@/lib/basket/basket-store";
 import { futureExpiry, TEST_CARDS } from "@/test/fixtures";
@@ -188,6 +189,39 @@ describe("CheckoutView", () => {
 
     expect(await screen.findByRole("alert")).toHaveTextContent("We couldn't reach the server");
     expect(basketStore.getSnapshot()).toHaveLength(1);
+  });
+
+  it("shows a loading message until the basket has been read in the browser", () => {
+    basketStore.add("ceramic-dripper");
+
+    const html = renderToStaticMarkup(<CheckoutView />);
+
+    expect(html).toContain("Loading your basket");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("ignores a failed price request that was superseded by a basket change", async () => {
+    basketStore.add("ceramic-dripper");
+    let quoteCalls = 0;
+    stubFetch((url, init) => {
+      if (url !== "/api/quote") return Promise.resolve(undefined);
+      quoteCalls += 1;
+      if (quoteCalls > 1) return Promise.resolve(undefined);
+      // The first request stays pending until the basket change aborts it.
+      return new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener("abort", () =>
+          reject(new DOMException("Aborted", "AbortError")),
+        );
+      });
+    });
+    render(<CheckoutView />);
+
+    await screen.findByText("Calculating your total…");
+    basketStore.add("paper-filters-100");
+
+    expect(await screen.findByTestId("order-total")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(quoteCalls).toBe(2);
   });
 
   it("lets the customer retry when the total cannot be loaded", async () => {

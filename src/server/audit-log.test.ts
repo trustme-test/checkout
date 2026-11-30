@@ -132,6 +132,19 @@ describe("withAuditLog", () => {
     ]);
   });
 
+  it("logs an error response without a code when its body is null", async () => {
+    vi.stubEnv("DD_API_KEY", "test-api-key");
+    const broken = withAuditLog(async () => Response.json(null, { status: 500 }));
+
+    await broken(jsonRequest("/api/orders", {}));
+    await runAfterCallbacks();
+
+    expect(sentLogs()).toEqual([
+      expect.objectContaining({ status: "error", message: "POST /api/orders 500" }),
+    ]);
+    expect(sentLogs()[0]).not.toHaveProperty("errorCode");
+  });
+
   it("logs a 500 and rethrows when the handler throws", async () => {
     vi.stubEnv("DD_API_KEY", "test-api-key");
     const failing = withAuditLog(async () => {

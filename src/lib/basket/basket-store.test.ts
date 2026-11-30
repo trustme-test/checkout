@@ -97,6 +97,24 @@ describe("createBasketStore", () => {
     expect(listener).toHaveBeenCalledTimes(1);
   });
 
+  it("starts empty and still works when reading localStorage throws", async () => {
+    vi.resetModules();
+    vi.stubGlobal("window", {
+      get localStorage(): Storage {
+        throw new DOMException("Access denied", "SecurityError");
+      },
+    });
+    try {
+      const { basketStore } = await import("./basket-store");
+      expect(basketStore.getSnapshot()).toEqual([]);
+      basketStore.add("mug");
+      expect(basketStore.getSnapshot()).toEqual([{ productId: "mug", quantity: 1 }]);
+    } finally {
+      vi.unstubAllGlobals();
+      vi.resetModules();
+    }
+  });
+
   it("works without storage (server rendering)", () => {
     const store = createBasketStore(() => null);
     expect(store.getServerSnapshot()).toEqual([]);

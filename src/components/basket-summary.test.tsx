@@ -1,3 +1,4 @@
+import { renderToString } from "react-dom/server";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it } from "vitest";
@@ -62,6 +63,16 @@ describe("BasketSummary", () => {
     expect(screen.getAllByRole("listitem")).toHaveLength(1);
     expect(screen.getByText(mug.name)).toBeInTheDocument();
     expect(screen.queryByText(/discontinued/i)).not.toBeInTheDocument();
+  });
+
+  it("shows a loading message instead of the basket before it can be read", () => {
+    basketStore.add(mug.id, 2);
+
+    // Server rendering uses the server snapshot, where the basket is not readable yet.
+    const html = renderToString(<BasketSummary products={products} />);
+
+    expect(html).toContain("Loading basket");
+    expect(html).not.toContain(mug.name);
   });
 
   it("increases and decreases the quantity of a line", async () => {

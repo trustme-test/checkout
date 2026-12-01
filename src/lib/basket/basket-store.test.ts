@@ -104,6 +104,25 @@ describe("createBasketStore", () => {
     expect(store.getSnapshot()).toEqual([{ productId: "mug", quantity: 1 }]);
   });
 
+  it("keeps the basket in memory when localStorage is blocked", async () => {
+    const blockedWindow = {};
+    Object.defineProperty(blockedWindow, "localStorage", {
+      get() {
+        throw new Error("Blocked");
+      },
+    });
+    vi.stubGlobal("window", blockedWindow);
+    try {
+      vi.resetModules();
+      const { basketStore: blocked } = await import("./basket-store");
+      blocked.add("mug", 2);
+      expect(blocked.getSnapshot()).toEqual([{ productId: "mug", quantity: 2 }]);
+    } finally {
+      vi.unstubAllGlobals();
+      vi.resetModules();
+    }
+  });
+
   it("reloads the basket when another tab changes it", () => {
     const target = Object.assign(new EventTarget(), { localStorage: memoryStorage() });
     vi.stubGlobal("window", target);

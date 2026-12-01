@@ -1,5 +1,6 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent, { type UserEvent } from "@testing-library/user-event";
+import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { basketStore } from "@/lib/basket/basket-store";
 import { futureExpiry, TEST_CARDS } from "@/test/fixtures";
@@ -85,6 +86,41 @@ describe("CheckoutView", () => {
     await user.click(within(alert).getByRole("button", { name: "Empty basket" }));
 
     expect(await screen.findByText("Your basket is empty.")).toBeInTheDocument();
+  });
+
+  it("shows a loading message during server rendering, before the basket is readable", () => {
+    const html = renderToString(<CheckoutView />);
+
+    expect(html).toContain("Loading your basket…");
+  });
+
+  it("ignores a failed price request that a basket change has superseded", async () => {
+    basketStore.add("stoneware-mug");
+    const routeFetch = createRouteHandlerFetch();
+    let firstQuote = true;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+        if (firstQuote && String(input) === "/api/quote") {
+          firstQuote = false;
+          // Fail only once the component aborts this request, as a superseded request would.
+          return new Promise<Response>((_, reject) => {
+            init?.signal?.addEventListener("abort", () =>
+              reject(new DOMException("Aborted", "AbortError")),
+            );
+          });
+        }
+        return routeFetch(input, init);
+      }),
+    );
+
+    render(<CheckoutView />);
+    act(() => {
+      basketStore.add("paper-filters-100");
+    });
+
+    expect(await screen.findByTestId("order-total")).toHaveTextContent("€25.00");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
   it("points to the shop when the basket is empty", async () => {

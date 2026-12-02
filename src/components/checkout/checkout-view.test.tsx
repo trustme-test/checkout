@@ -1,5 +1,6 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent, { type UserEvent } from "@testing-library/user-event";
+import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { basketStore } from "@/lib/basket/basket-store";
 import { futureExpiry, TEST_CARDS } from "@/test/fixtures";
@@ -188,6 +189,39 @@ describe("CheckoutView", () => {
 
     expect(await screen.findByRole("alert")).toHaveTextContent("We couldn't reach the server");
     expect(basketStore.getSnapshot()).toHaveLength(1);
+  });
+
+  it("shows a loading message until the saved basket can be read", () => {
+    basketStore.add("ceramic-dripper");
+
+    const html = renderToStaticMarkup(<CheckoutView />);
+
+    expect(html).toContain("Loading your basket…");
+  });
+
+  it("ignores a quote request that was superseded by a basket change", async () => {
+    basketStore.add("ceramic-dripper");
+    let quoteCalls = 0;
+    stubFetch(
+      (url, init) =>
+        new Promise((resolve, reject) => {
+          if (url !== "/api/quote") return resolve(undefined);
+          quoteCalls += 1;
+          if (quoteCalls > 1) return resolve(undefined);
+          // The first request hangs until the view aborts it, as a real browser would.
+          init?.signal?.addEventListener("abort", () =>
+            reject(new DOMException("The request was aborted.", "AbortError")),
+          );
+        }),
+    );
+    render(<CheckoutView />);
+    await waitFor(() => expect(quoteCalls).toBe(1));
+
+    basketStore.add("paper-filters-100");
+
+    expect(await screen.findByTestId("order-total")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(quoteCalls).toBe(2);
   });
 
   it("lets the customer retry when the total cannot be loaded", async () => {

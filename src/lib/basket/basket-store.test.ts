@@ -104,6 +104,25 @@ describe("createBasketStore", () => {
     expect(store.getSnapshot()).toEqual([{ productId: "mug", quantity: 1 }]);
   });
 
+  it("falls back to memory when the browser blocks localStorage", async () => {
+    vi.stubGlobal("window", {
+      get localStorage(): Storage {
+        throw new DOMException("Access is denied for this document.", "SecurityError");
+      },
+    });
+    try {
+      vi.resetModules();
+      const { basketStore } = await import("./basket-store");
+      expect(basketStore.getSnapshot()).toEqual([]);
+
+      basketStore.add("mug", 2);
+      expect(basketStore.getSnapshot()).toEqual([{ productId: "mug", quantity: 2 }]);
+    } finally {
+      vi.unstubAllGlobals();
+      vi.resetModules();
+    }
+  });
+
   it("reloads the basket when another tab changes it", () => {
     const target = Object.assign(new EventTarget(), { localStorage: memoryStorage() });
     vi.stubGlobal("window", target);

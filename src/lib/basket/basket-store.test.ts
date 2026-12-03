@@ -127,4 +127,24 @@ describe("createBasketStore", () => {
       vi.unstubAllGlobals();
     }
   });
+
+  it("keeps the basket in memory when browser storage is blocked", async () => {
+    // Some browsers throw when localStorage is accessed (e.g. disabled cookies or privacy mode).
+    vi.stubGlobal("window", {
+      get localStorage(): never {
+        throw new DOMException("Access is denied", "SecurityError");
+      },
+    });
+    try {
+      vi.resetModules();
+      const { basketStore } = await import("./basket-store");
+
+      expect(basketStore.getSnapshot()).toEqual([]);
+      basketStore.add("mug", 2);
+      expect(basketStore.getSnapshot()).toEqual([{ productId: "mug", quantity: 2 }]);
+    } finally {
+      vi.unstubAllGlobals();
+      vi.resetModules();
+    }
+  });
 });

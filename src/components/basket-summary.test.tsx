@@ -1,5 +1,6 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { renderToString } from "react-dom/server";
 import { beforeEach, describe, expect, it } from "vitest";
 import { basketStore } from "@/lib/basket/basket-store";
 import { MAX_QUANTITY_PER_ITEM } from "@/lib/schemas";
@@ -35,6 +36,14 @@ describe("BasketSummary", () => {
     expect(screen.getByRole("heading", { name: "Your basket" })).toBeInTheDocument();
     expect(screen.getByText("Your basket is empty.")).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Go to checkout" })).not.toBeInTheDocument();
+  });
+
+  it("shows a loading message while the server renders, before the basket can be read", () => {
+    basketStore.add(mug.id, 1);
+    const html = renderToString(<BasketSummary products={products} />);
+
+    expect(html).toContain("Loading basket…");
+    expect(html).not.toContain("Stoneware Mug");
   });
 
   it("lists each basket line with its line total and the subtotal", () => {

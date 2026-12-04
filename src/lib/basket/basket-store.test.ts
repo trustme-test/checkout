@@ -128,3 +128,24 @@ describe("createBasketStore", () => {
     }
   });
 });
+
+describe("browser storage", () => {
+  it("falls back to an in-memory basket when localStorage access throws", async () => {
+    vi.stubGlobal("window", {
+      get localStorage(): Storage {
+        throw new DOMException("Access is denied for this document.", "SecurityError");
+      },
+    });
+    try {
+      vi.resetModules();
+      const { basketStore } = await import("./basket-store");
+      expect(basketStore.getServerSnapshot()).toEqual([]);
+
+      basketStore.add("mug");
+      expect(basketStore.getSnapshot()).toEqual([{ productId: "mug", quantity: 1 }]);
+    } finally {
+      vi.unstubAllGlobals();
+      vi.resetModules();
+    }
+  });
+});

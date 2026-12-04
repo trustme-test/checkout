@@ -1,4 +1,5 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
+import { renderToStaticMarkup } from "react-dom/server";
 import userEvent, { type UserEvent } from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { basketStore } from "@/lib/basket/basket-store";
@@ -188,6 +189,33 @@ describe("CheckoutView", () => {
 
     expect(await screen.findByRole("alert")).toHaveTextContent("We couldn't reach the server");
     expect(basketStore.getSnapshot()).toHaveLength(1);
+  });
+
+  it("renders a loading state on the server, before the basket is read", () => {
+    expect(renderToStaticMarkup(<CheckoutView />)).toContain("Loading your basket…");
+  });
+
+  it("ignores the response to a quote request that was superseded by a basket change", async () => {
+    basketStore.add("ceramic-dripper");
+    let firstSignal: AbortSignal | undefined;
+    stubFetch((url, init) => {
+      if (url !== "/api/quote" || firstSignal) return Promise.resolve(undefined);
+      // Hold the first quote open until the view aborts it, then reject like a real fetch.
+      firstSignal = init?.signal ?? undefined;
+      return new Promise<Response | undefined>((_, reject) => {
+        firstSignal?.addEventListener("abort", () =>
+          reject(new DOMException("The operation was aborted.", "AbortError")),
+        );
+      });
+    });
+
+    render(<CheckoutView />);
+    await waitFor(() => expect(firstSignal).toBeDefined());
+    basketStore.add("paper-filters-100");
+
+    expect(await screen.findByTestId("order-total")).toBeInTheDocument();
+    expect(firstSignal?.aborted).toBe(true);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
   it("lets the customer retry when the total cannot be loaded", async () => {

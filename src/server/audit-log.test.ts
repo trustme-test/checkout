@@ -179,6 +179,16 @@ describe("withAuditLog", () => {
     expect(sentLogs()[0]).not.toHaveProperty("error");
   });
 
+  it("logs an error response without a code when the body is a JSON value that is not an object", async () => {
+    vi.stubEnv("DD_API_KEY", "test-api-key");
+    const odd = withAuditLog(async () => new Response('"nope"', { status: 500 }));
+
+    await odd(jsonRequest("/api/orders", {}));
+    await runAfterCallbacks();
+
+    expect(sentLogs()[0]).not.toHaveProperty("error");
+  });
+
   it("logs an error response without a code when the error field is not an object", async () => {
     vi.stubEnv("DD_API_KEY", "test-api-key");
     const odd = withAuditLog(async () => Response.json({ error: "nope" }, { status: 400 }));

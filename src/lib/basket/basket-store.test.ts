@@ -33,6 +33,19 @@ describe("basket operations", () => {
     expect(quantityOf(addItem(items, "mug"), "mug")).toBe(MAX_QUANTITY_PER_ITEM);
   });
 
+  it("ignores a zero quantity for a product that is not in the basket", () => {
+    const items = addItem([], "mug");
+    expect(addItem(items, "kettle", 0)).toBe(items);
+  });
+
+  it("changes only the given product when several are in the basket", () => {
+    const items = addItem(addItem([], "mug", 2), "kettle", 1);
+    expect(setItemQuantity(items, "kettle", 4)).toEqual([
+      { productId: "mug", quantity: 2 },
+      { productId: "kettle", quantity: 4 },
+    ]);
+  });
+
   it("removes a product when its quantity is set to zero", () => {
     const items = addItem(addItem([], "mug"), "kettle");
     expect(setItemQuantity(items, "mug", 0)).toEqual([{ productId: "kettle", quantity: 1 }]);
@@ -125,6 +138,24 @@ describe("createBasketStore", () => {
       unsubscribe();
     } finally {
       vi.unstubAllGlobals();
+    }
+  });
+
+  it("keeps working when the browser refuses access to localStorage", async () => {
+    vi.resetModules();
+    vi.stubGlobal("window", {
+      get localStorage(): Storage {
+        throw new DOMException("Storage is disabled", "SecurityError");
+      },
+    });
+    try {
+      const { basketStore } = await import("./basket-store");
+      expect(basketStore.getSnapshot()).toEqual([]);
+      basketStore.add("mug");
+      expect(basketStore.getSnapshot()).toEqual([{ productId: "mug", quantity: 1 }]);
+    } finally {
+      vi.unstubAllGlobals();
+      vi.resetModules();
     }
   });
 });

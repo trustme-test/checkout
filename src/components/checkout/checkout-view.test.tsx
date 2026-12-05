@@ -1,4 +1,5 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
+import { renderToStaticMarkup } from "react-dom/server";
 import userEvent, { type UserEvent } from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { basketStore } from "@/lib/basket/basket-store";
@@ -85,6 +86,14 @@ describe("CheckoutView", () => {
     await user.click(within(alert).getByRole("button", { name: "Empty basket" }));
 
     expect(await screen.findByText("Your basket is empty.")).toBeInTheDocument();
+  });
+
+  it("shows a loading message until the saved basket can be read", () => {
+    basketStore.add("ceramic-dripper");
+    const html = renderToStaticMarkup(<CheckoutView />);
+
+    expect(html).toContain("Loading your basket…");
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("points to the shop when the basket is empty", async () => {

@@ -1,4 +1,5 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
+import { renderToStaticMarkup } from "react-dom/server";
 import userEvent, { type UserEvent } from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { basketStore } from "@/lib/basket/basket-store";
@@ -85,6 +86,40 @@ describe("CheckoutView", () => {
     await user.click(within(alert).getByRole("button", { name: "Empty basket" }));
 
     expect(await screen.findByText("Your basket is empty.")).toBeInTheDocument();
+  });
+
+  it("shows a loading message until the basket can be read", () => {
+    // Server rendering has no access to localStorage, so the basket is not ready yet.
+    const html = renderToStaticMarkup(<CheckoutView />);
+
+    expect(html).toContain("Loading your basket…");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("ignores a price request that was superseded by a basket change", async () => {
+    const user = userEvent.setup();
+    // The first quote request never answers on its own; it only rejects once it is aborted.
+    fetchMock.mockImplementationOnce(
+      (_url, init) =>
+        new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener("abort", () =>
+            reject(new DOMException("Aborted", "AbortError")),
+          );
+        }),
+    );
+    basketStore.add("ceramic-dripper");
+    render(<CheckoutView />);
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+
+    // Changing the basket aborts the pending request and prices the new basket instead.
+    basketStore.add("stoneware-mug");
+
+    expect(await screen.findByTestId("order-total")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    await fillCard(user);
+    await user.click(screen.getByRole("button", { name: /Confirm purchase/ }));
+    expect(await screen.findByRole("heading", { name: "Purchase done!" })).toBeInTheDocument();
   });
 
   it("points to the shop when the basket is empty", async () => {

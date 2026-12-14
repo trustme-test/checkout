@@ -104,6 +104,25 @@ describe("createBasketStore", () => {
     expect(store.getSnapshot()).toEqual([{ productId: "mug", quantity: 1 }]);
   });
 
+  it("falls back to memory when localStorage is blocked by the browser", async () => {
+    // Browsers can throw when reading window.localStorage (for example with storage disabled).
+    vi.stubGlobal("window", {
+      get localStorage(): never {
+        throw new DOMException("Blocked", "SecurityError");
+      },
+    });
+    try {
+      vi.resetModules();
+      const { basketStore } = await import("./basket-store");
+      expect(basketStore.getSnapshot()).toEqual([]);
+      basketStore.add("mug");
+      expect(basketStore.getSnapshot()).toEqual([{ productId: "mug", quantity: 1 }]);
+    } finally {
+      vi.unstubAllGlobals();
+      vi.resetModules();
+    }
+  });
+
   it("reloads the basket when another tab changes it", () => {
     const target = Object.assign(new EventTarget(), { localStorage: memoryStorage() });
     vi.stubGlobal("window", target);
